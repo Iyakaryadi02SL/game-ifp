@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<title>Game Zombie Matematika - Karyadi SDN 02 Sungai Laur</title>
+<style>
+  body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    overflow: hidden;
+    background: url('https://images.unsplash.com/photo-1590608897129-79f3b163d930?auto=format&fit=crop&w=1350&q=80') no-repeat center center fixed;
+    background-size: cover;
+  }
+  #hud {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    color: white;
+    font-size: 18px;
+    z-index: 1000;
+    background-color: rgba(0,0,0,0.4);
+    padding: 10px;
+    border-radius: 10px;
+  }
+  #hud button, #hud select {
+    margin: 3px;
+    padding: 5px 10px;
+    font-size: 14px;
+  }
+  .zombie {
+    position: absolute;
+    width: 80px;
+    height: 80px;
+    background: green;
+    color: white;
+    font-weight: bold;
+    font-size: 16px;
+    text-align: center;
+    line-height: 80px;
+    border-radius: 10px;
+    cursor: pointer;
+    user-select: none;
+    animation-name: fall;
+    animation-timing-function: linear;
+  }
+  @keyframes fall {
+    0% { top: -100px; }
+    100% { top: 100vh; }
+  }
+  #buttonPanel {
+    position: absolute;
+    bottom: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 1000;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+  #buttonPanel button {
+    width: 50px;
+    height: 50px;
+    font-size: 18px;
+    font-weight: bold;
+    cursor: pointer;
+  }
+</style>
+</head>
+<body>
+<div id="hud">
+  Nyawa: <span id="lives">10</span> | Score: <span id="score">0</span> | Level: <span id="level">1</span>
+  <br>
+  Mode: <span id="mode">Latihan</span>
+  <br>
+  <button onclick="startGame()">Mulai</button>
+  <button onclick="pauseGame()">Pause</button>
+  <button onclick="resumeGame()">Lanjut</button>
+  <button onclick="restartGame()">Ulang</button>
+  <select id="gameMode" onchange="changeMode()">
+    <option value="latihan">Latihan</option>
+    <option value="ujian">Ujian</option>
+  </select>
+</div>
+
+<div id="buttonPanel"></div>
+
+<script>
+const gameContainer = document.body;
+let lives = 10;
+let score = 0;
+let level = 1;
+let zombies = [];
+let gameInterval;
+let paused = false;
+let mode = 'latihan';
+
+// Musik latar sederhana
+const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+let musicOsc;
+
+function playMusic() {
+  if(musicOsc) return;
+  musicOsc = audioCtx.createOscillator();
+  musicOsc.type = 'sine';
+  musicOsc.frequency.setValueAtTime(220, audioCtx.currentTime);
+  musicOsc.connect(audioCtx.destination);
+  musicOsc.start();
+}
+
+function stopMusic() {
+  if(musicOsc) musicOsc.stop();
+  musicOsc = null;
+}
+
+// Efek tembak
+function playShootSound() {
+  const osc = audioCtx.createOscillator();
+  osc.type = 'square';
+  osc.frequency.setValueAtTime(600, audioCtx.currentTime);
+  osc.connect(audioCtx.destination);
+  osc.start();
+  osc.stop(audioCtx.currentTime + 0.1);
+}
+
+// Tombol angka
+const buttonPanel = document.getElementById('buttonPanel');
+for(let i=0;i<=100;i++){
+  const btn = document.createElement('button');
+  btn.innerText = i;
+  btn.onclick = () => shootNumber(i);
+  buttonPanel.appendChild(btn);
+}
+
+// Zombie spawn
+function spawnZombie() {
+  const zombie = document.createElement('div');
+  zombie.className = 'zombie';
+
+  let maxNum;
+  if(level <=2) maxNum = 10;
+  else if(level<=4) maxNum = 50;
+  else maxNum = 100;
+
+  const a = Math.floor(Math.random()*maxNum)+1;
+  const b = Math.floor(Math.random()*maxNum)+1;
+  zombie.dataset.answer = a+b;
+  zombie.innerText = `${a}+${b}`;
+
+  zombie.style.left = Math.random()*(window.innerWidth-80)+'px';
+  const speed = Math.max(2, 6 - level);
+  zombie.style.animationDuration = speed+'s';
+
+  gameContainer.appendChild(zombie);
+  zombies.push(zombie);
+
+  // Jika zombie sampai bawah
+  setTimeout(() => {
+    if(gameContainer.contains(zombie)){
+      lives--;
+      document.getElementById('lives').innerText = lives;
+      gameContainer.removeChild(zombie);
+      zombies = zombies.filter(z=>z!==zombie);
+      if(lives<=0) gameOver();
+    }
+  }, speed*1000);
+}
+
+// Tembak angka
+function shootNumber(num){
+  if(paused) return;
+  for(let i=0;i<zombies.length;i++){
+    if(parseInt(zombies[i].dataset.answer)===num){
+      gameContainer.removeChild(zombies[i]);
+      zombies.splice(i,1);
+      score++;
+      document.getElementById('score').innerText = score;
+      playShootSound();
+      if(score%10===0) levelUp();
+      break;
+    }
+  }
+}
+
+function levelUp(){
+  level++;
+  document.getElementById('level').innerText = level;
+}
+
+function startGame(){
+  paused=false;
+  lives=10; score=0; level=1;
+  zombies.forEach(z=>gameContainer.removeChild(z));
+  zombies=[];
+  document.getElementById('lives').innerText=lives;
+  document.getElementById('score').innerText=score;
+  document.getElementById('level').innerText=level;
+  playMusic();
+  gameInterval=setInterval(()=>{
+    if(!paused) spawnZombie();
+  },1500);
+}
+
+function pauseGame(){
+  paused=true;
+  stopMusic();
+}
+
+function resumeGame(){
+  paused=false;
+  playMusic();
+}
+
+function restartGame(){
+  clearInterval(gameInterval);
+  startGame();
+}
+
+function gameOver(){
+  alert(`Game Over!\nScore: ${score}`);
+  stopMusic();
+  zombies.forEach(z=>gameContainer.removeChild(z));
+  zombies=[];
+}
+
+function changeMode(){
+  mode=document.getElementById('gameMode').value;
+  document.getElementById('mode').innerText=mode==='latihan'?'Latihan':'Ujian';
+}
+</script>
+</body>
+</html>
